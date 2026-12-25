@@ -1,0 +1,126 @@
+{% extends 'base.html' %}
+{% from '_icons.html' import icon %}
+
+{% block title %}Calendar · {{ app_name }}{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1 class="page-title">Spending Calendar</h1>
+    <p class="page-sub">
+      {{ cur_month_label }} · Total: <strong class="num text-primary">{{ month_total | inr }}</strong>
+      · {{ active_days }} active day{% if active_days != 1 %}s{% endif %}
+      · {{ notes_count }} note{% if notes_count != 1 %}s{% endif %}
+    </p>
+  </div>
+  <div class="month-nav">
+    <a href="{{ url_for('calendar.index', month=prev_month) }}" class="icon-btn" title="Previous month">
+      {{ icon('chevron-left', 'icon-sm') }}
+    </a>
+    <span class="month-nav-label">{{ cur_month_label }}</span>
+    <a href="{{ url_for('calendar.index', month=next_month) }}" class="icon-btn" title="Next month">
+      {{ icon('chevron-right', 'icon-sm') }}
+    </a>
+  </div>
+</div>
+
+<div class="calendar-layout" data-selected-day="{{ selected_day }}">
+  <!-- Calendar Grid -->
+  <div class="card calendar-card">
+    <div class="cal-weekdays">
+      <span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span>
+    </div>
+    <div class="cal-grid">
+      {% for week in weeks %}
+        {% for cell in week %}
+          {% if cell.empty %}
+            <div class="cal-cell cal-empty"></div>
+          {% else %}
+            <button
+              type="button"
+              class="cal-cell cal-day intensity-{{ cell.intensity }} {% if cell.is_today %}cal-today{% endif %} {% if selected_day == cell.iso %}cal-selected{% endif %}"
+              data-cal-date="{{ cell.iso }}"
+              aria-label="{{ cell.iso }}{% if cell.total_paise %}, {{ cell.total_paise | inr }}{% endif %}"
+            >
+              <div class="cal-day-top">
+                <span class="cal-day-num">{{ cell.day }}</span>
+                {% if cell.has_note %}
+                  <span class="cal-note-dot" title="Has day note"></span>
+                {% endif %}
+              </div>
+              {% if cell.total_paise > 0 %}
+                <div class="cal-day-total num">{{ cell.total_paise | inr }}</div>
+                <div class="cal-day-count">{{ cell.count }} item{% if cell.count != 1 %}s{% endif %}</div>
+              {% endif %}
+            </button>
+          {% endif %}
+        {% endfor %}
+      {% endfor %}
+    </div>
+    <div class="cal-legend">
+      <span>Less</span>
+      <span class="legend-box intensity-0"></span>
+      <span class="legend-box intensity-1"></span>
+      <span class="legend-box intensity-2"></span>
+      <span class="legend-box intensity-3"></span>
+      <span>More</span>
+      <span class="cal-legend-sep">·</span>
+      <span class="cal-note-dot"></span>
+      <span>Day note</span>
+    </div>
+  </div>
+
+  <!-- Day Inspector Drawer/Panel -->
+  <aside class="card day-panel" id="day-panel">
+    <div id="day-panel-placeholder" class="empty-state">
+      <div class="empty-glyphs">{{ icon('calendar', 'icon-lg') }}</div>
+      <p>Select any day</p>
+      <p class="empty-sub">Click a date to review expenses and attach a day note.</p>
+    </div>
+
+    <div id="day-panel-body" class="hidden">
+      <div class="day-panel-head">
+        <div>
+          <div class="day-panel-kicker" id="dp-friendly"></div>
+          <h2 class="day-panel-title" id="dp-heading"></h2>
+        </div>
+        <div class="day-panel-total num" id="dp-total">₹0</div>
+      </div>
+
+      <div class="day-panel-actions">
+        <a id="dp-add-expense" href="{{ url_for('expenses.create_view') }}" class="btn btn-primary btn-sm">
+          {{ icon('plus', 'icon-xs') }}
+          <span>Add Expense for Day</span>
+        </a>
+      </div>
+
+      <div class="day-section">
+        <h3 class="section-mini-title">Expenses</h3>
+        <div id="dp-expenses" class="dp-expense-list"></div>
+      </div>
+
+      <div class="day-section">
+        <h3 class="section-mini-title">Day Note</h3>
+        <form id="dp-note-form" method="post" class="stack-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <textarea
+            id="dp-note-input"
+            name="content"
+            class="input textarea"
+            rows="4"
+            maxlength="2000"
+            placeholder="Write context about this day (e.g. travel day, festival shopping, client lunch)..."
+          ></textarea>
+          <div class="note-save-row">
+            <span id="dp-note-status" class="cell-muted"></span>
+            <button type="submit" class="btn btn-ghost btn-sm">
+              {{ icon('note', 'icon-xs') }}
+              <span>Save Note</span>
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </aside>
+</div>
+{% endblock %}

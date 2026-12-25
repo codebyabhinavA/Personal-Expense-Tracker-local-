@@ -1,0 +1,297 @@
+{% extends 'base.html' %}
+{% from '_icons.html' import icon %}
+
+{% block title %}Accounts · {{ app_name }}{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1 class="page-title">Accounts</h1>
+    <p class="page-sub">Manage Cash, UPI, and Bank balances. Transfers and inflows are never counted as spending.</p>
+  </div>
+</div>
+
+<!-- Net Pool Banner -->
+<div class="card net-pool-card">
+  <div class="net-pool-left">
+    <span class="kpi-label">Net Available Balance</span>
+    <div class="net-pool-val num">{{ summary.net_total_paise | inr }}</div>
+    <p class="net-pool-note">
+      Sums independent accounts only. Linked payment rails (like UPI → Bank) share their parent's pool to avoid double counting.
+    </p>
+  </div>
+  <div class="net-pool-icons" aria-hidden="true">
+    <span class="coin-disc">{{ icon('rupee', 'icon-md') }}</span>
+  </div>
+</div>
+
+<!-- Account Cards Grid -->
+<section class="accounts-grid">
+  {% for acc in summary.accounts %}
+    <div class="card account-card {% if acc.is_linked %}account-card-linked{% endif %}">
+      <div class="acc-card-head">
+        <div class="acc-card-identity">
+          <div class="acc-icon-box">
+            {% if acc.account_type == 'cash' %}{{ icon('banknote', 'icon-md') }}
+            {% elif acc.account_type == 'bank' %}{{ icon('bank', 'icon-md') }}
+            {% elif acc.account_type == 'upi' %}{{ icon('upi', 'icon-md') }}
+            {% else %}{{ icon('wallet', 'icon-md') }}{% endif %}
+          </div>
+          <div>
+            <h2 class="acc-name">{{ acc.name }}</h2>
+            <span class="acc-type-label">{{ acc.account_type | upper }}</span>
+          </div>
+        </div>
+        {% if acc.is_linked %}
+          <span class="pill pill-accent">{{ icon('link', 'icon-xxs') }} Draws from {{ acc.linked_account_name }}</span>
+        {% elif acc.child_names %}
+          <span class="pill pill-subtle">Shared with {{ acc.child_names | join(', ') }}</span>
+        {% endif %}
+      </div>
+
+      <div class="acc-balance-block">
+        <span class="acc-balance-label">
+          {% if acc.is_linked %}Shared {{ acc.linked_account_name }} Balance{% else %}Current Balance{% endif %}
+        </span>
+        <div class="acc-balance num">{{ acc.balance_paise | inr }}</div>
+        <div class="acc-meta-line">
+          <span>Own spend: <strong class="num">{{ acc.own_spent_paise | inr }}</strong></span>
+          {% if acc.child_names %}
+            <span>· Pool spend: <strong class="num">{{ acc.pool_spent_paise | inr }}</strong></span>
+          {% endif %}
+        </div>
+      </div>
+
+      <!-- Opening Balance & Linking Controls -->
+      <form method="post" action="{{ url_for('accounts.edit_account', account_id=acc.id) }}" class="acc-settings-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label class="field">
+          <span class="field-label">Opening Balance (₹)</span>
+          <input
+            type="text"
+            name="opening_balance"
+            class="input input-sm num"
+            inputmode="decimal"
+            value="{{ acc.opening_balance_paise | paise_input }}"
+            {% if acc.is_linked %}disabled title="Opening balance lives on the linked parent account"{% endif %}
+          >
+        </label>
+
+        {% if not acc.child_names %}
+          <label class="field">
+            <span class="field-label">Link to parent pool</span>
+            <select name="linked_account_id" class="input input-sm">
+              <option value="">Independent (own balance)</option>
+              {% for parent in summary.root_accounts %}
+                {% if parent.id != acc.id %}
+                  <option value="{{ parent.id }}" {% if acc.linked_account_id == parent.id %}selected{% endif %}>
+                    Draws from {{ parent.name }}
+                  </option>
+                {% endif %}
+              {% endfor %}
+            </select>
+          </label>
+        {% else %}
+          <div class="field-hint-box">Parent pool for {{ acc.child_names | join(', ') }}. Unlink them first to relink this account.</div>
+        {% endif %}
+
+        <button type="submit" class="btn btn-ghost btn-sm">Save Settings</button>
+      </form>
+    </div>
+  {% endfor %}
+</section>
+
+<!-- Actions: Add Money | Transfer | Add Account -->
+<section class="actions-trio">
+  <div class="card">
+    <div class="card-head">
+      <div class="head-with-icon">
+        {{ icon('arrow-down-left', 'icon-sm text-accent') }}
+        <h2 class="card-title">Add Money</h2>
+      </div>
+      <span class="pill pill-subtle">Inflow</span>
+    </div>
+    <form method="post" action="{{ url_for('accounts.record_inflow') }}" class="stack-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="form-row">
+        <label class="field">
+          <span class="field-label">Amount (₹)</span>
+          <input type="text" name="amount" class="input num" inputmode="decimal" placeholder="5000" required>
+        </label>
+        <label class="field">
+          <span class="field-label">Date</span>
+          <input type="date" name="tx_date" class="input" value="{{ default_date }}" required>
+        </label>
+      </div>
+      <label class="field">
+        <span class="field-label">Account</span>
+        <select name="to_account_id" class="input" required>
+          {% for acc in summary.accounts %}
+            <option value="{{ acc.id }}">{{ acc.name }}{% if acc.is_linked %} (→ {{ acc.linked_account_name }}){% endif %}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label class="field">
+        <span class="field-label">Note (optional)</span>
+        <input type="text" name="note" class="input" maxlength="240" placeholder="Salary, pocket money, refund">
+      </label>
+      <button type="submit" class="btn btn-primary btn-sm">
+        {{ icon('plus', 'icon-xs') }}
+        <span>Add Money</span>
+      </button>
+    </form>
+  </div>
+
+  <div class="card">
+    <div class="card-head">
+      <div class="head-with-icon">
+        {{ icon('transfer', 'icon-sm text-accent') }}
+        <h2 class="card-title">Transfer</h2>
+      </div>
+      <span class="pill pill-subtle">Not spending</span>
+    </div>
+    <form method="post" action="{{ url_for('accounts.record_transfer') }}" class="stack-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="form-row">
+        <label class="field">
+          <span class="field-label">From</span>
+          <select name="from_account_id" class="input" required>
+            {% for acc in summary.accounts %}
+              <option value="{{ acc.id }}">{{ acc.name }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label class="field">
+          <span class="field-label">To</span>
+          <select name="to_account_id" class="input" required>
+            {% for acc in summary.accounts %}
+              <option value="{{ acc.id }}" {% if loop.index == 2 %}selected{% endif %}>{{ acc.name }}</option>
+            {% endfor %}
+          </select>
+        </label>
+      </div>
+      <div class="form-row">
+        <label class="field">
+          <span class="field-label">Amount (₹)</span>
+          <input type="text" name="amount" class="input num" inputmode="decimal" placeholder="1000" required>
+        </label>
+        <label class="field">
+          <span class="field-label">Date</span>
+          <input type="date" name="tx_date" class="input" value="{{ default_date }}" required>
+        </label>
+      </div>
+      <label class="field">
+        <span class="field-label">Note (optional)</span>
+        <input type="text" name="note" class="input" maxlength="240" placeholder="ATM withdrawal, cash deposit">
+      </label>
+      <button type="submit" class="btn btn-primary btn-sm">
+        {{ icon('transfer', 'icon-xs') }}
+        <span>Record Transfer</span>
+      </button>
+    </form>
+  </div>
+
+  <div class="card">
+    <div class="card-head">
+      <div class="head-with-icon">
+        {{ icon('wallet', 'icon-sm text-accent') }}
+        <h2 class="card-title">New Account</h2>
+      </div>
+    </div>
+    <form method="post" action="{{ url_for('accounts.add_account') }}" class="stack-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label class="field">
+        <span class="field-label">Account Name</span>
+        <input type="text" name="name" class="input" maxlength="40" placeholder="e.g. HDFC Savings, Wallet" required>
+      </label>
+      <div class="form-row">
+        <label class="field">
+          <span class="field-label">Type</span>
+          <select name="account_type" class="input">
+            <option value="bank">Bank</option>
+            <option value="upi">UPI</option>
+            <option value="cash">Cash</option>
+            <option value="other">Other</option>
+          </select>
+        </label>
+        <label class="field">
+          <span class="field-label">Opening (₹)</span>
+          <input type="text" name="opening_balance" class="input num" inputmode="decimal" placeholder="0">
+        </label>
+      </div>
+      <label class="field">
+        <span class="field-label">Link to parent (optional)</span>
+        <select name="linked_account_id" class="input">
+          <option value="">Independent</option>
+          {% for parent in summary.root_accounts %}
+            <option value="{{ parent.id }}">Draws from {{ parent.name }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <button type="submit" class="btn btn-ghost btn-sm">
+        {{ icon('plus', 'icon-xs') }}
+        <span>Create Account</span>
+      </button>
+    </form>
+  </div>
+</section>
+
+<!-- Recent Inflows & Transfers -->
+<div class="card table-card">
+  <div class="card-head card-head-pad">
+    <h2 class="card-title">Inflows &amp; Transfers</h2>
+    <span class="cell-muted">Excluded from spending totals &amp; budgets</span>
+  </div>
+  {% if recent_tx %}
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Date</th>
+          <th>Type</th>
+          <th>Flow</th>
+          <th>Note</th>
+          <th class="text-right">Amount</th>
+          <th class="text-right">Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for tx in recent_tx %}
+          <tr>
+            <td class="cell-muted nowrap">{{ tx.tx_date | friendly_date }}</td>
+            <td>
+              {% if tx.tx_type == 'inflow' %}
+                <span class="pill pill-accent">Inflow</span>
+              {% else %}
+                <span class="pill pill-subtle">Transfer</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if tx.tx_type == 'inflow' %}
+                Into <strong>{{ tx.to_account_name }}</strong>
+              {% else %}
+                <strong>{{ tx.from_account_name }}</strong> → <strong>{{ tx.to_account_name }}</strong>
+              {% endif %}
+            </td>
+            <td class="cell-muted">{{ tx.note or '—' }}</td>
+            <td class="text-right num {% if tx.tx_type == 'inflow' %}text-accent{% endif %}">
+              {% if tx.tx_type == 'inflow' %}+{% endif %}{{ tx.amount_paise | inr }}
+            </td>
+            <td class="text-right">
+              <form method="post" action="{{ url_for('accounts.remove_transaction', tx_id=tx.id) }}" class="inline-form" data-confirm="Delete this transaction?">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="icon-btn icon-btn-danger" title="Delete">
+                  {{ icon('trash', 'icon-xs') }}
+                </button>
+              </form>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <div class="empty-state empty-state-compact">
+      <p class="empty-sub">No inflows or transfers recorded yet.</p>
+    </div>
+  {% endif %}
+</div>
+{% endblock %}

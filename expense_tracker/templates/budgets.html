@@ -1,0 +1,186 @@
+{% extends 'base.html' %}
+{% from '_icons.html' import icon %}
+
+{% block title %}Budgets · {{ app_name }}{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1 class="page-title">Monthly Budgets</h1>
+    <p class="page-sub">Warnings trigger at <strong>80%</strong> (amber) and <strong>100%</strong> (red). Transfers are excluded.</p>
+  </div>
+  <div class="page-actions">
+    {% if data.prev_month_budget_count > 0 %}
+      <form method="post" action="{{ url_for('budgets.copy_last') }}" class="inline-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="month" value="{{ data.month }}">
+        <button type="submit" class="btn btn-ghost btn-sm" title="Copy budgets from {{ prev_month_label }}">
+          {{ icon('check', 'icon-xs') }}
+          <span>Copy from {{ prev_month_label }}</span>
+        </button>
+      </form>
+    {% endif %}
+    <div class="month-nav">
+      <a href="{{ url_for('budgets.index', month=data.prev_month) }}" class="icon-btn" title="Previous month">
+        {{ icon('chevron-left', 'icon-sm') }}
+      </a>
+      <span class="month-nav-label">{{ cur_month_label }}</span>
+      <a href="{{ url_for('budgets.index', month=data.next_month) }}" class="icon-btn" title="Next month">
+        {{ icon('chevron-right', 'icon-sm') }}
+      </a>
+    </div>
+  </div>
+</div>
+
+<!-- Threshold Alerts -->
+{% if data.alerts %}
+  <div class="alert-strip">
+    {% for alert in data.alerts %}
+      <div class="budget-alert-item budget-alert-{{ alert.status }}">
+        {{ icon('alert', 'icon-sm') }}
+        <span>
+          <strong>{{ alert.name }}</strong>:
+          {% if alert.status == 'over' %}
+            Over limit! Spent <strong class="num">{{ alert.spent_paise | inr }}</strong> of <strong class="num">{{ alert.limit_paise | inr }}</strong> ({{ alert.pct }}%).
+          {% else %}
+            Approaching limit — <strong class="num">{{ alert.spent_paise | inr }}</strong> of <strong class="num">{{ alert.limit_paise | inr }}</strong> ({{ alert.pct }}%).
+          {% endif %}
+        </span>
+      </div>
+    {% endfor %}
+  </div>
+{% endif %}
+
+<!-- Overall Monthly Budget Card -->
+<section class="card overall-budget-card">
+  <div class="overall-head">
+    <div>
+      <span class="kpi-label">Overall Monthly Limit · {{ cur_month_label }}</span>
+      {% if data.overall %}
+        <div class="overall-numbers">
+          <span class="overall-spent num">{{ data.overall.spent_paise | inr }}</span>
+          <span class="overall-of">of <strong class="num">{{ data.overall.limit_paise | inr }}</strong></span>
+          <span class="pill {% if data.overall.status == 'over' %}pill-danger{% elif data.overall.status == 'warn' %}pill-warn{% else %}pill-accent{% endif %}">
+            {{ data.overall.pct }}%
+          </span>
+        </div>
+        <div class="progress-bar progress-bar-lg">
+          <div class="progress-fill status-{{ data.overall.status }}" style="width: {{ data.overall.bar_pct }}%"></div>
+          <span class="threshold-mark" style="left: 80%" title="80% warning mark"></span>
+        </div>
+        <div class="kpi-foot">
+          {% if data.overall.remaining_paise >= 0 %}
+            <strong class="num">{{ data.overall.remaining_paise | inr }}</strong> left for this month
+          {% else %}
+            <strong class="num text-danger">{{ (-data.overall.remaining_paise) | inr }}</strong> over monthly limit
+          {% endif %}
+        </div>
+      {% else %}
+        <div class="overall-numbers">
+          <span class="overall-spent num">{{ data.total_spent_paise | inr }}</span>
+          <span class="overall-of">spent · No overall limit set</span>
+        </div>
+      {% endif %}
+    </div>
+
+    <form method="post" action="{{ url_for('budgets.save_budget') }}" class="overall-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="month" value="{{ data.month }}">
+      <input type="hidden" name="category_id" value="">
+      <label class="field">
+        <span class="field-label">Set Overall Limit (₹)</span>
+        <input
+          type="text"
+          name="limit"
+          class="input num"
+          inputmode="decimal"
+          placeholder="25000"
+          value="{{ data.overall.limit_paise | paise_input if data.overall else '' }}"
+          required
+        >
+      </label>
+      <button type="submit" class="btn btn-primary btn-sm">Save Limit</button>
+    </form>
+  </div>
+</section>
+
+<!-- Add / Update Category Budget -->
+<section class="card">
+  <div class="card-head">
+    <h2 class="card-title">Category Budgets</h2>
+    {% if data.sum_category_limits_paise > 0 %}
+      <span class="cell-muted">Sum of category limits: <strong class="num">{{ data.sum_category_limits_paise | inr }}</strong></span>
+    {% endif %}
+  </div>
+
+  <form method="post" action="{{ url_for('budgets.save_budget') }}" class="budget-add-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="month" value="{{ data.month }}">
+    <select name="category_id" class="input" required>
+      {% for cat in data.all_categories %}
+        <option value="{{ cat.id }}">{{ cat.name }}</option>
+      {% endfor %}
+    </select>
+    <input type="text" name="limit" class="input num" inputmode="decimal" placeholder="Monthly limit (₹)" required>
+    <button type="submit" class="btn btn-primary btn-sm">
+      {{ icon('plus', 'icon-xs') }}
+      <span>Set Budget</span>
+    </button>
+  </form>
+
+  {% if data.categories %}
+    <div class="budget-list">
+      {% for b in data.categories %}
+        <div class="budget-row status-border-{{ b.status }}">
+          <div class="budget-row-top">
+            <div class="budget-row-title">
+              <span class="budget-cat-name">{{ b.name }}</span>
+              {% if b.status == 'over' %}
+                <span class="pill pill-danger">Over 100%</span>
+              {% elif b.status == 'warn' %}
+                <span class="pill pill-warn">80%+ Alert</span>
+              {% endif %}
+            </div>
+            <div class="budget-row-nums num">
+              <strong>{{ b.spent_paise | inr }}</strong>
+              <span class="cell-muted">/ {{ b.limit_paise | inr }}</span>
+              <span class="budget-pct {% if b.status == 'over' %}text-danger{% elif b.status == 'warn' %}text-warn{% else %}text-accent{% endif %}">
+                {{ b.pct }}%
+              </span>
+              <form method="post" action="{{ url_for('budgets.remove_budget', budget_id=b.id) }}" class="inline-form" data-confirm="Remove budget for {{ b.name }}?">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="month" value="{{ data.month }}">
+                <button type="submit" class="icon-btn icon-btn-danger" title="Remove budget">
+                  {{ icon('trash', 'icon-xs') }}
+                </button>
+              </form>
+            </div>
+          </div>
+          <div class="progress-bar">
+            <div class="progress-fill status-{{ b.status }}" style="width: {{ b.bar_pct }}%"></div>
+            <span class="threshold-mark" style="left: 80%" title="80% warning threshold"></span>
+          </div>
+          <div class="budget-row-foot">
+            {% if b.remaining_paise >= 0 %}
+              <span><strong class="num">{{ b.remaining_paise | inr }}</strong> remaining</span>
+            {% else %}
+              <span class="text-danger">Exceeded by <strong class="num">{{ (-b.remaining_paise) | inr }}</strong></span>
+            {% endif %}
+            <form method="post" action="{{ url_for('budgets.save_budget') }}" class="quick-edit-limit">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="month" value="{{ data.month }}">
+              <input type="hidden" name="category_id" value="{{ b.category_id }}">
+              <input type="text" name="limit" class="input input-xs num" value="{{ b.limit_paise | paise_input }}" aria-label="Edit limit for {{ b.name }}">
+              <button type="submit" class="btn btn-ghost btn-xs">Update</button>
+            </form>
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="empty-state empty-state-compact">
+      <p class="empty-sub">No category budgets set for {{ cur_month_label }} yet.</p>
+    </div>
+  {% endif %}
+</section>
+{% endblock %}

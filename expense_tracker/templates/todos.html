@@ -1,0 +1,166 @@
+{% extends 'base.html' %}
+{% from '_icons.html' import icon %}
+
+{% block title %}To-dos · {{ app_name }}{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1 class="page-title">To-do Expenses</h1>
+    <p class="page-sub">
+      {{ data.pending | length }} upcoming · Total due: <strong class="num text-primary">{{ data.pending_total_paise | inr }}</strong>
+      {% if data.overdue_count > 0 %}
+        · <strong class="text-danger">{{ data.overdue_count }} overdue</strong>
+      {% endif %}
+      {% if data.due_today_count > 0 %}
+        · <strong class="text-warn">{{ data.due_today_count }} due today</strong>
+      {% endif %}
+    </p>
+  </div>
+</div>
+
+<!-- Add To-do Form -->
+<section class="card">
+  <div class="card-head">
+    <h2 class="card-title">Schedule Upcoming Bill or Expense</h2>
+    <span class="pill pill-subtle">One-click "Mark paid" creates the expense</span>
+  </div>
+  <form method="post" action="{{ url_for('todos.add') }}" class="todo-add-grid">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label class="field field-span-2">
+      <span class="field-label">Name</span>
+      <input type="text" name="name" class="input" maxlength="100" placeholder="e.g. House Rent, Wi-Fi Bill, Phone Recharge" required>
+    </label>
+    <label class="field">
+      <span class="field-label">Amount (₹)</span>
+      <input type="text" name="amount" class="input num" inputmode="decimal" placeholder="1200" required>
+    </label>
+    <label class="field">
+      <span class="field-label">Due Date</span>
+      <input type="date" name="due_date" class="input" value="{{ default_date }}" required>
+    </label>
+    <label class="field">
+      <span class="field-label">Category</span>
+      <select name="category_id" class="input" required>
+        {% for cat in categories %}
+          <option value="{{ cat.id }}">{{ cat.name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label class="field">
+      <span class="field-label">Account</span>
+      <select name="account_id" class="input" required>
+        {% for acc in accounts %}
+          <option value="{{ acc.id }}">{{ acc.name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label class="field field-span-2">
+      <span class="field-label">Note (optional)</span>
+      <input type="text" name="note" class="input" maxlength="400" placeholder="Consumer ID, payee note, etc.">
+    </label>
+    <label class="checkbox-field">
+      <input type="checkbox" name="repeat_monthly" value="1">
+      <span>Repeat monthly</span>
+    </label>
+    <div class="debt-add-btn">
+      <button type="submit" class="btn btn-primary btn-sm">
+        {{ icon('plus', 'icon-xs') }}
+        <span>Add To-do</span>
+      </button>
+    </div>
+  </form>
+</section>
+
+<!-- Pending List -->
+<section class="card">
+  <div class="card-head">
+    <h2 class="card-title">Upcoming ({{ data.pending | length }})</h2>
+  </div>
+  {% if data.pending %}
+    <div class="todo-list">
+      {% for t in data.pending %}
+        <div class="todo-row {% if t.is_overdue %}status-border-over{% elif t.is_due_today %}status-border-warn{% endif %}">
+          <div class="todo-main">
+            <div class="todo-title-row">
+              <strong>{{ t.name }}</strong>
+              {% if t.repeat_monthly %}<span class="pill pill-accent">Monthly</span>{% endif %}
+              {% if t.is_overdue %}<span class="pill pill-danger">{{ icon('alert', 'icon-xxs') }} Overdue</span>{% endif %}
+              {% if t.is_due_today %}<span class="pill pill-warn">Due today</span>{% endif %}
+            </div>
+            <div class="todo-meta">
+              <span>Due <strong>{{ t.due_date | friendly_date }}</strong> ({{ t.due_date }})</span>
+              <span class="dot">·</span>
+              <span>{{ t.category_name }}</span>
+              <span class="dot">·</span>
+              <span>{{ t.account_name }}</span>
+              {% if t.note %}<span class="dot">·</span><span>{{ t.note }}</span>{% endif %}
+            </div>
+          </div>
+          <div class="todo-right">
+            <div class="todo-amount num">{{ t.amount_paise | inr }}</div>
+            <form method="post" action="{{ url_for('todos.pay', todo_id=t.id) }}" class="inline-form">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="paid_date" value="{{ default_date }}">
+              <button type="submit" class="btn btn-primary btn-sm">
+                {{ icon('check', 'icon-xs') }}
+                <span>Mark Paid</span>
+              </button>
+            </form>
+            <form method="post" action="{{ url_for('todos.remove', todo_id=t.id) }}" class="inline-form" data-confirm="Delete '{{ t.name }}'?">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="icon-btn icon-btn-danger" title="Delete">
+                {{ icon('trash', 'icon-xs') }}
+              </button>
+            </form>
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="empty-state empty-state-compact">
+      <p class="empty-sub">No upcoming bills or to-do expenses. Add recurring bills like rent or Wi-Fi above.</p>
+    </div>
+  {% endif %}
+</section>
+
+<!-- Completed / Paid One-Time To-dos -->
+{% if data.paid %}
+  <section class="card">
+    <div class="card-head">
+      <h2 class="card-title">Completed ({{ data.paid | length }})</h2>
+    </div>
+    <div class="todo-list">
+      {% for t in data.paid %}
+        <div class="todo-row todo-row-paid">
+          <div class="todo-main">
+            <div class="todo-title-row">
+              <span class="todo-paid-name">{{ t.name }}</span>
+              <span class="pill pill-subtle">Paid</span>
+            </div>
+            <div class="todo-meta">
+              <span>Due {{ t.due_date }}</span>
+              <span class="dot">·</span>
+              <span>{{ t.category_name }}</span>
+              <span class="dot">·</span>
+              <span>{{ t.account_name }}</span>
+            </div>
+          </div>
+          <div class="todo-right">
+            <div class="todo-amount num cell-muted">{{ t.amount_paise | inr }}</div>
+            {% if t.paid_expense_id %}
+              <a href="{{ url_for('expenses.edit_view', expense_id=t.paid_expense_id) }}" class="btn btn-ghost btn-xs">View Expense</a>
+            {% endif %}
+            <form method="post" action="{{ url_for('todos.remove', todo_id=t.id) }}" class="inline-form" data-confirm="Delete completed record '{{ t.name }}'? The created expense will be kept.">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="icon-btn icon-btn-danger" title="Delete">
+                {{ icon('trash', 'icon-xs') }}
+              </button>
+            </form>
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+  </section>
+{% endif %}
+{% endblock %}

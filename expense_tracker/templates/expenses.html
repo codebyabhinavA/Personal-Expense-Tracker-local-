@@ -1,0 +1,144 @@
+{% extends 'base.html' %}
+{% from '_icons.html' import icon %}
+
+{% block title %}Expenses · {{ app_name }}{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1 class="page-title">Expenses</h1>
+    <p class="page-sub">
+      {{ expenses | length }} entries · Filtered total:
+      <strong class="num text-primary">{{ filtered_total | inr }}</strong>
+    </p>
+  </div>
+  <div class="page-actions">
+    <a href="{{ url_for('expenses.create_view') }}" class="btn btn-primary btn-sm">
+      {{ icon('plus', 'icon-xs') }}
+      <span>New Expense</span>
+    </a>
+  </div>
+</div>
+
+<!-- Filter Bar -->
+<form method="get" action="{{ url_for('expenses.list_view') }}" class="card filter-bar">
+  <div class="filter-search">
+    {{ icon('search', 'icon-xs filter-search-icon') }}
+    <input type="text" name="q" value="{{ filters.q }}" class="input input-with-icon" placeholder="Search name, note, category...">
+  </div>
+  <input type="date" name="start" value="{{ filters.start }}" class="input" title="Start date" aria-label="Start date">
+  <input type="date" name="end" value="{{ filters.end }}" class="input" title="End date" aria-label="End date">
+  <select name="category_id" class="input" aria-label="Category filter">
+    <option value="">All categories</option>
+    {% for cat in categories %}
+      <option value="{{ cat.id }}" {% if filters.category_id == cat.id %}selected{% endif %}>{{ cat.name }}</option>
+    {% endfor %}
+  </select>
+  <select name="account_id" class="input" aria-label="Account filter">
+    <option value="">All accounts</option>
+    {% for acc in accounts %}
+      <option value="{{ acc.id }}" {% if filters.account_id == acc.id %}selected{% endif %}>{{ acc.name }}</option>
+    {% endfor %}
+  </select>
+  <button type="submit" class="btn btn-ghost btn-sm">Filter</button>
+  {% if filters.q or filters.start or filters.end or filters.category_id or filters.account_id %}
+    <a href="{{ url_for('expenses.list_view') }}" class="btn btn-ghost btn-sm">Reset</a>
+  {% endif %}
+</form>
+
+<!-- Expenses Table -->
+<div class="card table-card">
+  {% if expenses %}
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Date</th>
+          <th>Expense</th>
+          <th>Category</th>
+          <th>Account</th>
+          <th class="text-right">Amount</th>
+          <th class="text-right">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for e in expenses %}
+          <tr>
+            <td class="cell-muted nowrap">{{ e.expense_date | friendly_date }}</td>
+            <td>
+              <div class="cell-name">
+                {{ e.name }}
+                {% if e.source == 'quick' %}<span class="source-tag" title="Added via quick entry">Q</span>{% endif %}
+              </div>
+              {% if e.note %}<div class="cell-note">{{ e.note }}</div>{% endif %}
+            </td>
+            <td><span class="cat-pill">{{ e.category_name }}</span></td>
+            <td>
+              <span class="acc-badge">
+                {% if e.account_type == 'cash' %}{{ icon('banknote', 'icon-xxs') }}
+                {% elif e.account_type == 'bank' %}{{ icon('bank', 'icon-xxs') }}
+                {% elif e.account_type == 'upi' %}{{ icon('upi', 'icon-xxs') }}
+                {% else %}{{ icon('coins', 'icon-xxs') }}{% endif %}
+                {{ e.account_name }}
+              </span>
+            </td>
+            <td class="text-right num cell-amount">{{ e.amount_paise | inr }}</td>
+            <td class="text-right nowrap">
+              <a href="{{ url_for('expenses.edit_view', expense_id=e.id) }}" class="icon-btn" title="Edit">
+                {{ icon('edit', 'icon-xs') }}
+              </a>
+              <form method="post" action="{{ url_for('expenses.delete_view', expense_id=e.id) }}" class="inline-form" data-confirm="Delete '{{ e.name }}'?">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="next" value="{{ request.full_path }}">
+                <button type="submit" class="icon-btn icon-btn-danger" title="Delete">
+                  {{ icon('trash', 'icon-xs') }}
+                </button>
+              </form>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <div class="empty-state">
+      <div class="empty-glyphs">
+        {{ icon('receipt', 'icon-lg') }}
+      </div>
+      <p>No matching expenses found.</p>
+      <p class="empty-sub">Use the quick bar at the top or click <strong>New Expense</strong>.</p>
+    </div>
+  {% endif %}
+</div>
+
+<!-- Category Manager -->
+<section class="card">
+  <div class="card-head">
+    <div>
+      <h2 class="card-title">Categories</h2>
+      <p class="card-sub">Quick entry automatically learns categories from your edits and confirmations.</p>
+    </div>
+  </div>
+  <form method="post" action="{{ url_for('expenses.add_category') }}" class="inline-add-row">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="next" value="{{ url_for('expenses.list_view') }}">
+    <input type="text" name="name" class="input" placeholder="Add new category (e.g. Subscriptions, Fuel)" maxlength="40" required>
+    <button type="submit" class="btn btn-primary btn-sm">
+      {{ icon('plus', 'icon-xs') }}
+      <span>Add</span>
+    </button>
+  </form>
+  <div class="chip-grid">
+    {% for cat in categories %}
+      <div class="manage-chip">
+        <span>{{ cat.name }}</span>
+        {% if not cat.is_system %}
+          <form method="post" action="{{ url_for('expenses.remove_category', category_id=cat.id) }}" class="inline-form" data-confirm="Delete category '{{ cat.name }}'? Existing entries move to Uncategorized.">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="next" value="{{ url_for('expenses.list_view') }}">
+            <button type="submit" class="chip-remove" title="Delete category">&times;</button>
+          </form>
+        {% endif %}
+      </div>
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}

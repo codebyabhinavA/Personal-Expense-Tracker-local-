@@ -1,0 +1,217 @@
+{% from '_icons.html' import icon %}
+<!DOCTYPE html>
+<html lang="en" data-theme="{{ active_theme }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <title>{% block title %}{{ app_name }}{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body data-csrf="{{ csrf_token() }}" data-theme="{{ active_theme }}">
+  <div class="app-shell">
+    <!-- Persistent Sidebar -->
+    <aside class="sidebar" aria-label="Primary navigation">
+      <div class="brand">
+        <div class="brand-mark" title="Private Rupee Ledger">
+          {{ icon('rupee', 'brand-icon') }}
+        </div>
+        <div class="brand-text">
+          <div class="brand-name">Ledger</div>
+          <div class="brand-sub">Personal Finance</div>
+        </div>
+      </div>
+
+      <nav class="nav-list">
+        <span class="nav-section-label">Money</span>
+        <a href="{{ url_for('dashboard.index') }}" class="nav-link {% if active_page == 'dashboard' %}active{% endif %}" data-shortcut="1">
+          {{ icon('dashboard', 'nav-icon') }}
+          <span>Dashboard</span>
+          <kbd class="nav-kbd">1</kbd>
+        </a>
+        <a href="{{ url_for('expenses.list_view') }}" class="nav-link {% if active_page == 'expenses' %}active{% endif %}" data-shortcut="2">
+          {{ icon('receipt', 'nav-icon') }}
+          <span>Expenses</span>
+          <kbd class="nav-kbd">2</kbd>
+        </a>
+        <a href="{{ url_for('accounts.index') }}" class="nav-link {% if active_page == 'accounts' %}active{% endif %}" data-shortcut="3">
+          {{ icon('wallet', 'nav-icon') }}
+          <span>Accounts</span>
+          <kbd class="nav-kbd">3</kbd>
+        </a>
+        <a href="{{ url_for('calendar.index') }}" class="nav-link {% if active_page == 'calendar' %}active{% endif %}" data-shortcut="4">
+          {{ icon('calendar', 'nav-icon') }}
+          <span>Calendar</span>
+          <kbd class="nav-kbd">4</kbd>
+        </a>
+        <a href="{{ url_for('budgets.index') }}" class="nav-link {% if active_page == 'budgets' %}active{% endif %}" data-shortcut="5">
+          {{ icon('budget', 'nav-icon') }}
+          <span>Budgets</span>
+          <kbd class="nav-kbd">5</kbd>
+        </a>
+
+        <span class="nav-section-label nav-section-gap">Tracking</span>
+        <a href="{{ url_for('debts.index') }}" class="nav-link {% if active_page == 'debts' %}active{% endif %}" data-shortcut="6">
+          {{ icon('debts', 'nav-icon') }}
+          <span>Lent / Borrowed</span>
+          <kbd class="nav-kbd">6</kbd>
+        </a>
+        <a href="{{ url_for('todos.index') }}" class="nav-link {% if active_page == 'todos' %}active{% endif %}" data-shortcut="7">
+          {{ icon('todo', 'nav-icon') }}
+          <span>To-dos</span>
+          <kbd class="nav-kbd">7</kbd>
+        </a>
+        <a href="{{ url_for('notes.index') }}" class="nav-link {% if active_page == 'notes' %}active{% endif %}" data-shortcut="8">
+          {{ icon('note', 'nav-icon') }}
+          <span>Notes</span>
+          <kbd class="nav-kbd">8</kbd>
+        </a>
+
+        <span class="nav-section-label nav-section-gap">System</span>
+        <a href="{{ url_for('settings.index') }}" class="nav-link {% if active_page == 'settings' %}active{% endif %}" data-shortcut="9">
+          {{ icon('settings', 'nav-icon') }}
+          <span>Settings &amp; Backup</span>
+          <kbd class="nav-kbd">9</kbd>
+        </a>
+      </nav>
+
+      <!-- Financial Theme Switcher -->
+      <div class="theme-switcher" aria-label="Financial theme">
+        <span class="nav-section-label theme-label">Theme</span>
+        <div class="theme-swatches">
+          {% for t_key, t_meta in available_themes.items() %}
+            <button
+              type="button"
+              class="theme-swatch swatch-{{ t_key }} {% if active_theme == t_key %}active{% endif %}"
+              data-theme-btn="{{ t_key }}"
+              title="{{ t_meta.name }} — {{ t_meta.desc }}"
+              aria-label="Switch to {{ t_meta.name }} theme"
+            ></button>
+          {% endfor %}
+        </div>
+        <div id="theme-name-label" class="theme-name-label">{{ available_themes[active_theme].name }}</div>
+      </div>
+
+      <div class="sidebar-footer">
+        <div class="offline-badge">
+          {{ icon('lock', 'icon-xs') }}
+          <span>Local · 127.0.0.1</span>
+        </div>
+        <div class="shortcut-hint">
+          <kbd>/</kbd> quick add · <kbd>N</kbd> form · <kbd>1-9</kbd> nav
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content Column -->
+    <div class="main-wrap">
+      <!-- Always-on-top Quick Entry Bar -->
+      <header class="topbar">
+        <div class="quick-entry-container">
+          <form id="quick-entry-form" class="quick-entry-bar" autocomplete="off">
+            <span class="quick-prefix" aria-hidden="true">{{ icon('rupee', 'icon-sm') }}</span>
+            <input
+              type="text"
+              id="quick-entry-input"
+              class="quick-input"
+              placeholder='Quick add: "10 tea" or "100 auto cash yesterday"'
+              aria-label="Quick entry expense"
+            >
+            <div class="quick-right">
+              <kbd class="quick-kbd">/</kbd>
+              <button type="submit" class="btn btn-primary btn-sm">Preview</button>
+            </div>
+          </form>
+
+          <!-- Confirmation Preview Panel -->
+          <div id="quick-preview-panel" class="quick-preview hidden" role="dialog" aria-label="Confirm quick expense">
+            <div class="preview-header">
+              <div class="preview-title">
+                {{ icon('rupee', 'icon-sm text-accent') }}
+                <span>Confirm expense</span>
+                <span id="qp-reason" class="preview-reason"></span>
+              </div>
+              <button type="button" id="qp-cancel" class="icon-btn" title="Cancel (Esc)">
+                {{ icon('close', 'icon-sm') }}
+              </button>
+            </div>
+
+            <div id="qp-error" class="inline-alert inline-alert-error hidden"></div>
+
+            <form id="qp-confirm-form" class="preview-grid">
+              <input type="hidden" id="qp-raw-input" value="">
+              <label class="field">
+                <span class="field-label">Amount (₹)</span>
+                <input type="text" id="qp-amount" class="input num" inputmode="decimal" required>
+              </label>
+              <label class="field field-wide">
+                <span class="field-label">Name</span>
+                <input type="text" id="qp-name" class="input" maxlength="100" required>
+              </label>
+              <label class="field">
+                <span class="field-label">Category</span>
+                <select id="qp-category" class="input" required>
+                  {% for cat in nav_categories %}
+                    <option value="{{ cat.id }}">{{ cat.name }}</option>
+                  {% endfor %}
+                </select>
+              </label>
+              <label class="field">
+                <span class="field-label">Account</span>
+                <select id="qp-account" class="input" required>
+                  {% for acc in nav_accounts %}
+                    <option value="{{ acc.id }}">{{ acc.name }}</option>
+                  {% endfor %}
+                </select>
+              </label>
+              <label class="field">
+                <span class="field-label">Date</span>
+                <input type="date" id="qp-date" class="input" required>
+              </label>
+              <div class="preview-actions">
+                <span class="preview-hint">Press <kbd>Enter</kbd> to save · <kbd>Esc</kbd> to cancel</span>
+                <button type="button" id="qp-cancel-btn" class="btn btn-ghost btn-sm">Cancel</button>
+                <button type="submit" id="qp-save-btn" class="btn btn-primary btn-sm">
+                  {{ icon('check', 'icon-xs') }}
+                  <span>Save Entry</span>
+                </button>
+              </div>
+            </form>
+            <div id="qp-warnings" class="preview-warnings hidden"></div>
+          </div>
+        </div>
+
+        <a href="{{ url_for('expenses.list_view') }}" class="btn btn-ghost btn-sm topbar-new-btn" title="Open Expenses list (2)">
+          {{ icon('receipt', 'icon-xs') }}
+          <span>Expenses</span>
+        </a>
+        <a href="{{ url_for('expenses.create_view') }}" class="btn btn-primary btn-sm topbar-new-btn" title="Open full form (N)">
+          {{ icon('plus', 'icon-xs') }}
+          <span>Add</span>
+        </a>
+      </header>
+
+      <!-- Flash Messages & JS Toast -->
+      <div id="toast-region" class="toast-region" aria-live="polite">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+          {% if messages %}
+            {% for category, message in messages %}
+              <div class="toast toast-{{ category }}" data-auto-dismiss="1">
+                <span>{{ message }}</span>
+                <button type="button" class="toast-close" aria-label="Dismiss">&times;</button>
+              </div>
+            {% endfor %}
+          {% endif %}
+        {% endwith %}
+      </div>
+
+      <main class="content">
+        {% block content %}{% endblock %}
+      </main>
+    </div>
+  </div>
+
+  <script src="{{ url_for('static', filename='js/chart.umd.min.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>

@@ -1,0 +1,88 @@
+{% extends 'base.html' %}
+{% from '_icons.html' import icon %}
+
+{% block title %}Notes · {{ app_name }}{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1 class="page-title">Searchable Notes</h1>
+    <p class="page-sub">
+      {{ data.total }} note{% if data.total != 1 %}s{% endif %}
+      ({{ data.day_count }} day · {{ data.expense_count }} expense)
+    </p>
+  </div>
+</div>
+
+<!-- Search & Filter Bar -->
+<form method="get" action="{{ url_for('notes.index') }}" class="card notes-search-bar">
+  <div class="filter-search">
+    {{ icon('search', 'icon-xs filter-search-icon') }}
+    <input type="text" name="q" value="{{ query }}" class="input input-with-icon" placeholder="Search all day notes and expense notes..." autofocus>
+  </div>
+  <select name="kind" class="input" aria-label="Note type">
+    <option value="all" {% if kind == 'all' %}selected{% endif %}>All notes</option>
+    <option value="day" {% if kind == 'day' %}selected{% endif %}>Calendar day notes</option>
+    <option value="expense" {% if kind == 'expense' %}selected{% endif %}>Expense notes</option>
+  </select>
+  <button type="submit" class="btn btn-primary btn-sm">Search</button>
+  {% if query or kind != 'all' %}
+    <a href="{{ url_for('notes.index') }}" class="btn btn-ghost btn-sm">Reset</a>
+  {% endif %}
+</form>
+
+<!-- Quick Add Day Note -->
+<section class="card">
+  <div class="card-head">
+    <h2 class="card-title">Add or Update Day Note</h2>
+  </div>
+  <form method="post" action="{{ url_for('notes.add_or_update_day_note') }}" class="quick-note-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="date" name="note_date" class="input" value="{{ default_date }}" required>
+    <input type="text" name="content" class="input" maxlength="2000" placeholder="Write a note for that date (replaces existing day note if same date)..." required>
+    <button type="submit" class="btn btn-ghost btn-sm">
+      {{ icon('note', 'icon-xs') }}
+      <span>Save Day Note</span>
+    </button>
+  </form>
+</section>
+
+<!-- Results -->
+{% if data['items'] %}
+  <div class="notes-grid">
+    {% for n in data['items'] %}
+      <article class="card note-card">
+        <div class="note-card-head">
+          <div class="note-badges">
+            {% if n.kind == 'day' %}
+              <span class="pill pill-accent">Day Note</span>
+            {% else %}
+              <span class="pill pill-subtle">Expense Note</span>
+            {% endif %}
+            <span class="cell-muted">{{ n.date | friendly_date }}</span>
+          </div>
+          {% if n.amount_paise is not none %}
+            <strong class="num">{{ n.amount_paise | inr }}</strong>
+          {% endif %}
+        </div>
+        <h3 class="note-card-title">{{ n.title }}</h3>
+        <p class="note-card-body">{{ n.content }}</p>
+        <div class="note-card-foot">
+          {% if n.kind == 'day' %}
+            <a href="{{ url_for('calendar.index', month=n.date[:7], day=n.date) }}" class="text-link">Open in Calendar →</a>
+          {% else %}
+            <span class="cell-muted">{{ n.category_name }} · {{ n.account_name }}</span>
+            <a href="{{ url_for('expenses.edit_view', expense_id=n.id) }}" class="text-link">Edit Expense →</a>
+          {% endif %}
+        </div>
+      </article>
+    {% endfor %}
+  </div>
+{% else %}
+  <div class="card empty-state">
+    <div class="empty-glyphs">{{ icon('note', 'icon-lg') }}</div>
+    <p>{% if query %}No notes matched "{{ query }}".{% else %}No notes saved yet.{% endif %}</p>
+    <p class="empty-sub">Add notes on any expense or calendar day and search them all right here.</p>
+  </div>
+{% endif %}
+{% endblock %}

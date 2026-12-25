@@ -1,0 +1,129 @@
+{% extends 'base.html' %}
+{% from '_icons.html' import icon %}
+
+{% block title %}{% if expense %}Edit Expense{% else %}New Expense{% endif %} · {{ app_name }}{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1 class="page-title">{% if expense %}Edit Expense{% else %}New Expense{% endif %}</h1>
+    <p class="page-sub">
+      {% if expense %}
+        Update details — category changes also teach quick entry.
+      {% else %}
+        Full entry form with amount, category, account, date, and note.
+      {% endif %}
+    </p>
+  </div>
+  <a href="{{ url_for('expenses.list_view') }}" class="btn btn-ghost btn-sm">
+    {{ icon('chevron-left', 'icon-xs') }}
+    <span>Back to Expenses</span>
+  </a>
+</div>
+
+<div class="card form-card">
+  <form method="post" class="stack-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+    <div class="form-row">
+      <label class="field">
+        <span class="field-label">Amount (₹)</span>
+        <div class="input-prefix-wrap">
+          <span class="input-prefix">{{ icon('rupee', 'icon-xs') }}</span>
+          <input
+            type="text"
+            name="amount"
+            class="input num input-with-prefix"
+            inputmode="decimal"
+            placeholder="0.00"
+            value="{{ form_data.get('amount') if form_data else (expense.amount_paise | paise_input if expense else '') }}"
+            autofocus
+            required
+          >
+        </div>
+      </label>
+
+      <label class="field">
+        <span class="field-label">Date</span>
+        <input
+          type="date"
+          name="expense_date"
+          class="input"
+          value="{{ form_data.get('expense_date') if form_data else default_date }}"
+          required
+        >
+      </label>
+    </div>
+
+    <label class="field">
+      <span class="field-label">Name / Description</span>
+      <input
+        type="text"
+        name="name"
+        class="input"
+        maxlength="100"
+        placeholder="e.g. Auto ride, Tea, Electricity bill"
+        value="{{ form_data.get('name') if form_data else (expense.name if expense else '') }}"
+        required
+      >
+    </label>
+
+    <div class="form-row">
+      <label class="field">
+        <span class="field-label">Category</span>
+        {% set selected_cat = (form_data.get('category_id') | int) if form_data.get('category_id') else (expense.category_id if expense else 0) %}
+        <select name="category_id" class="input" required>
+          {% for cat in categories %}
+            <option value="{{ cat.id }}" {% if selected_cat == cat.id %}selected{% endif %}>{{ cat.name }}</option>
+          {% endfor %}
+        </select>
+      </label>
+
+      <label class="field">
+        <span class="field-label">Account</span>
+        {% set selected_acc = (form_data.get('account_id') | int) if form_data.get('account_id') else (expense.account_id if expense else 0) %}
+        <select name="account_id" class="input" required>
+          {% for acc in accounts %}
+            <option value="{{ acc.id }}" {% if selected_acc == acc.id %}selected{% endif %}>{{ acc.name }}</option>
+          {% endfor %}
+        </select>
+      </label>
+    </div>
+
+    <label class="field">
+      <span class="field-label">Note (optional)</span>
+      <textarea
+        name="note"
+        class="input textarea"
+        rows="3"
+        maxlength="500"
+        placeholder="Receipt reference, split context, or reminder..."
+      >{{ form_data.get('note') if form_data else (expense.note if expense else '') }}</textarea>
+    </label>
+
+    <div class="form-actions">
+      <a href="{{ url_for('expenses.list_view') }}" class="btn btn-ghost">Cancel</a>
+      <button type="submit" class="btn btn-primary">
+        {{ icon('check', 'icon-xs') }}
+        <span>{% if expense %}Update Expense{% else %}Save Expense{% endif %}</span>
+      </button>
+    </div>
+  </form>
+
+  {% if expense %}
+    <div class="danger-zone">
+      <div class="danger-copy">
+        <strong>Delete this expense</strong>
+        <span>Removes this entry and restores the account balance.</span>
+      </div>
+      <form method="post" action="{{ url_for('expenses.delete_view', expense_id=expense.id) }}" data-confirm="Delete '{{ expense.name }}'? This cannot be undone.">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn btn-danger btn-sm">
+          {{ icon('trash', 'icon-xs') }}
+          <span>Delete</span>
+        </button>
+      </form>
+    </div>
+  {% endif %}
+</div>
+{% endblock %}

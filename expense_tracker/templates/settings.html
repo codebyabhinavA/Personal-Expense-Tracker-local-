@@ -1,0 +1,239 @@
+{% extends 'base.html' %}
+{% from '_icons.html' import icon %}
+
+{% block title %}Settings &amp; Backup · {{ app_name }}{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1 class="page-title">Settings, Backup &amp; Alerts</h1>
+    <p class="page-sub">Manage Windows login startup, reminder popups, CSV export, and offline SQLite backups.</p>
+  </div>
+</div>
+
+<!-- Local Storage Summary -->
+<section class="summary-trio">
+  <div class="card kpi-card">
+    <div class="kpi-head">
+      <span class="kpi-label">Database Size</span>
+      <span class="kpi-icon-badge">{{ icon('lock', 'icon-xs') }}</span>
+    </div>
+    <div class="kpi-value num">{{ db_size_kb }} KB</div>
+    <div class="kpi-foot" title="{{ db_path }}">100% local SQLite</div>
+  </div>
+  <div class="card kpi-card">
+    <div class="kpi-head">
+      <span class="kpi-label">Saved Backups</span>
+      <span class="kpi-icon-badge">{{ icon('check', 'icon-xs') }}</span>
+    </div>
+    <div class="kpi-value num">{{ backups | length }}</div>
+    <div class="kpi-foot">Last daily: {{ last_backup_date }}</div>
+  </div>
+  <div class="card kpi-card">
+    <div class="kpi-head">
+      <span class="kpi-label">Due Reminders</span>
+      <span class="kpi-icon-badge {% if due_items %}badge-warn{% endif %}">{{ icon('alert', 'icon-xs') }}</span>
+    </div>
+    <div class="kpi-value num">{{ due_items | length }}</div>
+    <div class="kpi-foot">To-dos &amp; lent/borrowed due</div>
+  </div>
+</section>
+
+<!-- Windows Startup & Reminders -->
+<section class="split-grid">
+  <div class="card">
+    <div class="card-head">
+      <div>
+        <h2 class="card-title">Windows Startup &amp; Reminders</h2>
+        <p class="card-sub">Silent background runner starts at login, avoids duplicate instances and popups.</p>
+      </div>
+      {% if startup_active %}
+        <span class="pill pill-accent">Startup ON</span>
+      {% else %}
+        <span class="pill pill-subtle">Startup OFF</span>
+      {% endif %}
+    </div>
+
+    <div class="settings-stack">
+      <div class="setting-row">
+        <div>
+          <strong>Start automatically at Windows login</strong>
+          <div class="cell-muted">Creates or removes a shortcut in your Startup folder (no admin rights needed).</div>
+        </div>
+        <form method="post" action="{{ url_for('settings.toggle_startup') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          {% if startup_active %}
+            <input type="hidden" name="action" value="disable">
+            <button type="submit" class="btn btn-danger btn-sm">Turn Off</button>
+          {% else %}
+            <input type="hidden" name="action" value="enable">
+            <button type="submit" class="btn btn-primary btn-sm">Turn On</button>
+          {% endif %}
+        </form>
+      </div>
+
+      <div class="setting-row">
+        <div>
+          <strong>Due reminder popups</strong>
+          <div class="cell-muted">Shows native Windows notifications once per day for due/overdue bills and lent/borrowed dates.</div>
+        </div>
+        <form method="post" action="{{ url_for('settings.update_reminders') }}" class="inline-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          {% if reminders_enabled %}
+            <input type="hidden" name="reminders_enabled" value="0">
+            <button type="submit" class="btn btn-ghost btn-sm">Pause Popups</button>
+          {% else %}
+            <input type="hidden" name="reminders_enabled" value="1">
+            <button type="submit" class="btn btn-primary btn-sm">Enable Popups</button>
+          {% endif %}
+        </form>
+      </div>
+
+      <div class="setting-row">
+        <div>
+          <strong>Run check now</strong>
+          <div class="cell-muted">{{ due_items | length }} item(s) currently due or overdue.</div>
+        </div>
+        <form method="post" action="{{ url_for('settings.run_reminder_check') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="btn btn-ghost btn-sm">Check Reminders</button>
+        </form>
+      </div>
+    </div>
+
+    {% if notif_log %}
+      <div class="day-section">
+        <h3 class="section-mini-title">Recent Notification Log (deduplicated)</h3>
+        <div class="dp-expense-list">
+          {% for n in notif_log[:6] %}
+            <div class="dp-item">
+              <div>
+                <div class="dp-item-name">{{ n.entity_type | capitalize }} #{{ n.entity_id }}</div>
+                <div class="dp-item-meta">Due {{ n.due_date }} · Notified {{ n.notified_date }}</div>
+              </div>
+              <span class="cell-muted">{{ n.created_at }}</span>
+            </div>
+          {% endfor %}
+        </div>
+      </div>
+    {% endif %}
+  </div>
+
+  <!-- CSV Export & Retention -->
+  <div class="card">
+    <div class="card-head">
+      <div>
+        <h2 class="card-title">CSV Export</h2>
+        <p class="card-sub">Download expenses for Excel (UTF-8 with ₹ formatting, formula-safe).</p>
+      </div>
+    </div>
+    <form method="get" action="{{ url_for('settings.export_csv') }}" class="stack-form">
+      <div class="form-row">
+        <label class="field">
+          <span class="field-label">From Date (optional)</span>
+          <input type="date" name="start" class="input">
+        </label>
+        <label class="field">
+          <span class="field-label">To Date (optional)</span>
+          <input type="date" name="end" class="input">
+        </label>
+      </div>
+      <button type="submit" class="btn btn-primary btn-sm">Download Expenses CSV</button>
+    </form>
+
+    <div class="day-section">
+      <div class="card-head">
+        <div>
+          <h2 class="card-title">Automatic Daily Backup</h2>
+          <p class="card-sub">Runs silently once per day using SQLite's online backup API.</p>
+        </div>
+      </div>
+      <form method="post" action="{{ url_for('settings.update_retention') }}" class="inline-add-row">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label class="field" style="flex: 1">
+          <span class="field-label">Keep daily backups (days)</span>
+          <input type="number" name="backup_keep_days" class="input num" min="1" max="365" value="{{ keep_days }}" required>
+        </label>
+        <button type="submit" class="btn btn-ghost btn-sm" style="align-self: flex-end">Save</button>
+      </form>
+    </div>
+
+    <div class="day-section">
+      <h3 class="section-mini-title">Local Data Paths</h3>
+      <div class="path-box">
+        <div><strong>Database:</strong> <code>{{ db_path }}</code></div>
+        <div><strong>Backups:</strong> <code>{{ backup_dir }}</code></div>
+        <div><strong>Startup link:</strong> <code>{{ startup_path }}</code></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Manual Backup & Restore -->
+<section class="card table-card">
+  <div class="card-head card-head-pad">
+    <div>
+      <h2 class="card-title">Backups &amp; Restore</h2>
+      <p class="card-sub">Restore verifies SQLite integrity first and creates a safety snapshot before replacing live data.</p>
+    </div>
+    <form method="post" action="{{ url_for('settings.manual_backup') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="btn btn-primary btn-sm">
+        {{ icon('plus', 'icon-xs') }}
+        <span>Create Backup Now</span>
+      </button>
+    </form>
+  </div>
+
+  {% if backups %}
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Backup File</th>
+          <th>Type</th>
+          <th>Created</th>
+          <th class="text-right">Size</th>
+          <th class="text-right">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for b in backups %}
+          <tr>
+            <td><code>{{ b.name }}</code></td>
+            <td>
+              <span class="pill {% if b.kind == 'Daily' %}pill-accent{% elif b.kind == 'Safety' %}pill-warn{% else %}pill-subtle{% endif %}">
+                {{ b.kind }}
+              </span>
+            </td>
+            <td class="cell-muted">{{ b.modified_at }}</td>
+            <td class="text-right num">{{ b.size_kb }} KB</td>
+            <td class="text-right nowrap">
+              <a href="{{ url_for('settings.download_backup', filename=b.name) }}" class="btn btn-ghost btn-xs">Download</a>
+              <form method="post" action="{{ url_for('settings.restore_existing') }}" class="inline-form" data-confirm="Restore database from {{ b.name }}? A safety backup of your current data will be saved first.">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="filename" value="{{ b.name }}">
+                <button type="submit" class="btn btn-danger btn-xs">Restore</button>
+              </form>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <div class="empty-state empty-state-compact">
+      <p class="empty-sub">No backups yet. Click <strong>Create Backup Now</strong> above to make your first snapshot.</p>
+    </div>
+  {% endif %}
+
+  <div class="upload-restore-bar">
+    <form method="post" action="{{ url_for('settings.upload_restore') }}" enctype="multipart/form-data" class="upload-restore-form" data-confirm="Restore from this uploaded .db file? A safety snapshot of your current data will be saved first.">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label class="field" style="flex: 1">
+        <span class="field-label">Restore from an external .db backup file</span>
+        <input type="file" name="backup_file" accept=".db" class="input input-sm" required>
+      </label>
+      <button type="submit" class="btn btn-ghost btn-sm" style="align-self: flex-end">Verify &amp; Restore</button>
+    </form>
+  </div>
+</section>
+{% endblock %}

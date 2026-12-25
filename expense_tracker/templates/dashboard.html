@@ -1,0 +1,269 @@
+{% extends 'base.html' %}
+{% from '_icons.html' import icon %}
+
+{% block title %}Dashboard · {{ app_name }}{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1 class="page-title">Financial Overview</h1>
+    <p class="page-sub">{{ current_month_label }} · Week of {{ week_start | friendly_date }}</p>
+  </div>
+  <div class="page-actions">
+    <a href="{{ url_for('accounts.index') }}" class="btn btn-ghost btn-sm">
+      {{ icon('transfer', 'icon-xs') }}
+      <span>Transfer / Add Money</span>
+    </a>
+    <a href="{{ url_for('expenses.list_view') }}" class="btn btn-ghost btn-sm">
+      {{ icon('receipt', 'icon-xs') }}
+      <span>All Expenses</span>
+    </a>
+    <a href="{{ url_for('expenses.create_view') }}" class="btn btn-primary btn-sm">
+      {{ icon('plus', 'icon-xs') }}
+      <span>Add Expense</span>
+    </a>
+  </div>
+</div>
+
+<!-- Budget Alert Banner (if >= 80%) -->
+{% if budget_summary.alerts %}
+  <div class="alert-strip">
+    {% for alert in budget_summary.alerts[:3] %}
+      <div class="budget-alert-item budget-alert-{{ alert.status }}">
+        {{ icon('alert', 'icon-sm') }}
+        <span>
+          <strong>{{ alert.name }}</strong> is at <strong>{{ alert.pct }}%</strong>
+          ({{ alert.spent_paise | inr }} of {{ alert.limit_paise | inr }})
+          {% if alert.status == 'over' %}— over budget by {{ (-alert.remaining_paise) | inr }}{% endif %}
+        </span>
+        <a href="{{ url_for('budgets.index', month=current_month) }}" class="alert-link">View budgets</a>
+      </div>
+    {% endfor %}
+  </div>
+{% endif %}
+
+<!-- Hero Net Balance + Spend KPIs -->
+<section class="hero-grid">
+  <div class="card hero-balance-card">
+    <div class="hero-card-top">
+      <div class="kpi-label-row">
+        <span class="kpi-label">Total Net Balance</span>
+        <span class="pill pill-accent">Linked pools safe</span>
+      </div>
+      <span class="kpi-icon-badge" title="Indian Rupee">{{ icon('rupee', 'icon-sm') }}</span>
+    </div>
+    <div class="hero-balance num">{{ accounts_summary.net_total_paise | inr }}</div>
+    <div class="hero-accounts-row">
+      {% for acc in accounts_summary.accounts %}
+        <div class="hero-acc-chip {% if acc.is_linked %}hero-acc-linked{% endif %}">
+          <span class="hero-acc-icon">
+            {% if acc.account_type == 'cash' %}{{ icon('banknote', 'icon-xs') }}
+            {% elif acc.account_type == 'bank' %}{{ icon('bank', 'icon-xs') }}
+            {% elif acc.account_type == 'upi' %}{{ icon('upi', 'icon-xs') }}
+            {% else %}{{ icon('wallet', 'icon-xs') }}{% endif %}
+          </span>
+          <span class="hero-acc-name">{{ acc.name }}</span>
+          {% if acc.is_linked %}
+            <span class="hero-acc-meta" title="Shared with {{ acc.linked_account_name }}">
+              {{ icon('link', 'icon-xxs') }} {{ acc.linked_account_name }}
+            </span>
+          {% else %}
+            <span class="hero-acc-val num">{{ acc.balance_paise | inr }}</span>
+          {% endif %}
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="kpi-stack">
+    <div class="card kpi-card">
+      <div class="kpi-head">
+        <span class="kpi-label">Today</span>
+        <span class="kpi-icon-badge">{{ icon('calendar', 'icon-xs') }}</span>
+      </div>
+      <div class="kpi-value num">{{ today_total | inr }}</div>
+      <div class="kpi-foot">{{ today_iso | friendly_date }}</div>
+    </div>
+
+    <div class="card kpi-card">
+      <div class="kpi-head">
+        <span class="kpi-label">This Week</span>
+        <span class="kpi-icon-badge">{{ icon('receipt', 'icon-xs') }}</span>
+      </div>
+      <div class="kpi-value num">{{ week_total | inr }}</div>
+      <div class="kpi-foot">Mon – Sun spending</div>
+    </div>
+
+    <div class="card kpi-card">
+      <div class="kpi-head">
+        <span class="kpi-label">This Month</span>
+        <span class="kpi-icon-badge">{{ icon('wallet', 'icon-xs') }}</span>
+      </div>
+      <div class="kpi-value num">{{ month_total | inr }}</div>
+      <div class="kpi-foot">
+        {% if prev_month_total > 0 %}
+          Prev month: <span class="num">{{ prev_month_total | inr }}</span>
+        {% else %}
+          {{ current_month_label }}
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="card kpi-card">
+      <div class="kpi-head">
+        <span class="kpi-label">Budget Left</span>
+        <span class="kpi-icon-badge {% if budget_summary.effective_status == 'over' %}badge-over{% elif budget_summary.effective_status == 'warn' %}badge-warn{% endif %}">
+          {{ icon('budget', 'icon-xs') }}
+        </span>
+      </div>
+      {% if budget_summary.effective_limit_paise > 0 %}
+        <div class="kpi-value num {% if budget_summary.effective_status == 'over' %}text-danger{% elif budget_summary.effective_status == 'warn' %}text-warn{% endif %}">
+          {{ budget_summary.effective_remaining_paise | inr }}
+        </div>
+        <div class="mini-progress">
+          <div class="mini-progress-fill status-{{ budget_summary.effective_status }}" style="width: {{ [budget_summary.effective_pct, 100] | min }}%"></div>
+        </div>
+        <div class="kpi-foot">{{ budget_summary.effective_pct }}% of <span class="num">{{ budget_summary.effective_limit_paise | inr }}</span></div>
+      {% else %}
+        <div class="kpi-value kpi-value-muted">—</div>
+        <div class="kpi-foot"><a href="{{ url_for('budgets.index') }}" class="text-link">Set a monthly budget</a></div>
+      {% endif %}
+    </div>
+  </div>
+</section>
+
+<!-- Charts Row (Local Chart.js) -->
+<section class="charts-grid" data-dashboard-charts="1">
+  <div class="card chart-card chart-card-wide">
+    <div class="card-head">
+      <div>
+        <h2 class="card-title">Spending Trend</h2>
+        <p class="card-sub">Daily outflows (transfers excluded)</p>
+      </div>
+      <div class="segmented" role="group" aria-label="Trend window">
+        <button type="button" class="seg-btn" data-trend-days="7">7D</button>
+        <button type="button" class="seg-btn active" data-trend-days="14">14D</button>
+        <button type="button" class="seg-btn" data-trend-days="30">30D</button>
+      </div>
+    </div>
+    <div class="chart-box">
+      <canvas id="trendChart"></canvas>
+      <div id="trendEmpty" class="chart-empty hidden">
+        {{ icon('receipt', 'icon-lg') }}
+        <span>No expenses in this window yet. Try typing <code>10 tea</code> above.</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="card chart-card">
+    <div class="card-head">
+      <div>
+        <h2 class="card-title">By Category</h2>
+        <p class="card-sub">{{ current_month_label }}</p>
+      </div>
+    </div>
+    <div class="chart-box chart-box-donut">
+      <canvas id="categoryChart"></canvas>
+      <div id="categoryEmpty" class="chart-empty hidden">
+        {{ icon('budget', 'icon-lg') }}
+        <span>Category mix appears once you log expenses this month.</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Prominent Expenses Section + Top Categories -->
+<section class="split-grid">
+  <div class="card table-card">
+    <div class="card-head card-head-pad">
+      <div>
+        <h2 class="card-title">Expenses Ledger</h2>
+        <p class="card-sub">Latest entries with quick edit &amp; delete</p>
+      </div>
+      <div class="page-actions">
+        <a href="{{ url_for('expenses.create_view') }}" class="btn btn-primary btn-xs">
+          {{ icon('plus', 'icon-xxs') }}
+          <span>Add</span>
+        </a>
+        <a href="{{ url_for('expenses.list_view') }}" class="btn btn-ghost btn-xs">Open Full Section →</a>
+      </div>
+    </div>
+    {% if recent_expenses %}
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Expense</th>
+            <th>Category</th>
+            <th>Date</th>
+            <th class="text-right">Amount</th>
+            <th class="text-right">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for e in recent_expenses %}
+            <tr>
+              <td>
+                <div class="cell-name">
+                  {{ e.name }}
+                  {% if e.source == 'quick' %}<span class="source-tag" title="Quick entry">Q</span>{% endif %}
+                </div>
+                <div class="cell-note">{{ e.account_name }}{% if e.note %} · {{ e.note }}{% endif %}</div>
+              </td>
+              <td><span class="cat-pill">{{ e.category_name }}</span></td>
+              <td class="cell-muted nowrap">{{ e.expense_date | friendly_date }}</td>
+              <td class="text-right num cell-amount">{{ e.amount_paise | inr }}</td>
+              <td class="text-right nowrap">
+                <a href="{{ url_for('expenses.edit_view', expense_id=e.id) }}" class="icon-btn" title="Edit">
+                  {{ icon('edit', 'icon-xs') }}
+                </a>
+                <form method="post" action="{{ url_for('expenses.delete_view', expense_id=e.id) }}" class="inline-form" data-confirm="Delete '{{ e.name }}'?">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <input type="hidden" name="next" value="{{ url_for('dashboard.index') }}">
+                  <button type="submit" class="icon-btn icon-btn-danger" title="Delete">
+                    {{ icon('trash', 'icon-xs') }}
+                  </button>
+                </form>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <div class="empty-state">
+        <div class="empty-glyphs">
+          {{ icon('rupee', 'icon-lg') }}
+        </div>
+        <p>No expenses recorded yet.</p>
+        <p class="empty-sub">Use the top quick bar (<code>10 tea</code>) or click <strong>Add</strong> above.</p>
+      </div>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <div class="card-head">
+      <h2 class="card-title">Top Categories</h2>
+      <a href="{{ url_for('budgets.index') }}" class="text-link">Budgets</a>
+    </div>
+    {% if category_breakdown %}
+      <div class="cat-bars">
+        {% set top_max = category_breakdown[0].total_paise %}
+        {% for item in category_breakdown[:6] %}
+          <div class="cat-bar-item">
+            <div class="cat-bar-top">
+              <span class="cat-bar-name">{{ item.category_name }}</span>
+              <span class="cat-bar-val num">{{ item.total_paise | inr }}</span>
+            </div>
+            <div class="mini-progress">
+              <div class="mini-progress-fill status-ok" style="width: {{ (item.total_paise / top_max * 100) | round(1) if top_max > 0 else 0 }}%"></div>
+            </div>
+          </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <div class="empty-state empty-state-compact">
+        <p class="empty-sub">Spending breakdown for {{ current_month_label }} will appear here.</p>
+      </div>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

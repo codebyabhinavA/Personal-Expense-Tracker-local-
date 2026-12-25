@@ -1,0 +1,206 @@
+{% extends 'base.html' %}
+{% from '_icons.html' import icon %}
+
+{% block title %}Lent / Borrowed · {{ app_name }}{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1 class="page-title">Lent &amp; Borrowed</h1>
+    <p class="page-sub">Track money owed to you or by you with partial repayments. Never counted as spending.</p>
+  </div>
+</div>
+
+<!-- Summary Strip -->
+<section class="summary-trio">
+  <div class="card kpi-card">
+    <div class="kpi-head">
+      <span class="kpi-label">Owed to You (Lent)</span>
+      <span class="kpi-icon-badge">{{ icon('arrow-up-right', 'icon-xs') }}</span>
+    </div>
+    <div class="kpi-value num text-accent">{{ data.lent_outstanding_paise | inr }}</div>
+    <div class="kpi-foot">Outstanding receivable</div>
+  </div>
+  <div class="card kpi-card">
+    <div class="kpi-head">
+      <span class="kpi-label">You Owe (Borrowed)</span>
+      <span class="kpi-icon-badge badge-warn">{{ icon('arrow-down-left', 'icon-xs') }}</span>
+    </div>
+    <div class="kpi-value num {% if data.borrowed_outstanding_paise > 0 %}text-warn{% endif %}">{{ data.borrowed_outstanding_paise | inr }}</div>
+    <div class="kpi-foot">Outstanding payable</div>
+  </div>
+  <div class="card kpi-card">
+    <div class="kpi-head">
+      <span class="kpi-label">Net Position</span>
+      <span class="kpi-icon-badge">{{ icon('wallet', 'icon-xs') }}</span>
+    </div>
+    <div class="kpi-value num {% if data.net_position_paise < 0 %}text-danger{% elif data.net_position_paise > 0 %}text-accent{% endif %}">
+      {{ data.net_position_paise | inr }}
+    </div>
+    <div class="kpi-foot">Lent minus borrowed</div>
+  </div>
+</section>
+
+<!-- Add New Lent / Borrowed Entry -->
+<section class="card">
+  <div class="card-head">
+    <h2 class="card-title">Add Record</h2>
+    <span class="pill pill-subtle">Adjusts account balance · Not spending</span>
+  </div>
+  <form method="post" action="{{ url_for('debts.add') }}" class="debt-add-grid">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label class="field">
+      <span class="field-label">Type</span>
+      <select name="debt_type" class="input" required>
+        <option value="lent">Lent (I gave money)</option>
+        <option value="borrowed">Borrowed (I took money)</option>
+      </select>
+    </label>
+    <label class="field">
+      <span class="field-label">Person</span>
+      <input type="text" name="person_name" class="input" maxlength="80" placeholder="e.g. Rahul, Roommate" required>
+    </label>
+    <label class="field">
+      <span class="field-label">Amount (₹)</span>
+      <input type="text" name="amount" class="input num" inputmode="decimal" placeholder="1000" required>
+    </label>
+    <label class="field">
+      <span class="field-label">Account</span>
+      <select name="account_id" class="input" required>
+        {% for acc in accounts %}
+          <option value="{{ acc.id }}">{{ acc.name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label class="field">
+      <span class="field-label">Date</span>
+      <input type="date" name="debt_date" class="input" value="{{ default_date }}" required>
+    </label>
+    <label class="field">
+      <span class="field-label">Due Date (optional)</span>
+      <input type="date" name="due_date" class="input">
+    </label>
+    <label class="field field-span-2">
+      <span class="field-label">Note (optional)</span>
+      <input type="text" name="note" class="input" maxlength="400" placeholder="Dinner split, trip advance, etc.">
+    </label>
+    <div class="debt-add-btn">
+      <button type="submit" class="btn btn-primary btn-sm">
+        {{ icon('plus', 'icon-xs') }}
+        <span>Save Entry</span>
+      </button>
+    </div>
+  </form>
+</section>
+
+<!-- Filter Tabs -->
+<div class="filter-pills">
+  <a href="{{ url_for('debts.index', status='active', type=filters.type) }}" class="pill-tab {% if filters.status == 'active' %}active{% endif %}">Active</a>
+  <a href="{{ url_for('debts.index', status='settled', type=filters.type) }}" class="pill-tab {% if filters.status == 'settled' %}active{% endif %}">Settled</a>
+  <a href="{{ url_for('debts.index', status='all', type=filters.type) }}" class="pill-tab {% if filters.status == 'all' %}active{% endif %}">All</a>
+  <span class="pill-sep">|</span>
+  <a href="{{ url_for('debts.index', status=filters.status, type='') }}" class="pill-tab {% if not filters.type %}active{% endif %}">Both</a>
+  <a href="{{ url_for('debts.index', status=filters.status, type='lent') }}" class="pill-tab {% if filters.type == 'lent' %}active{% endif %}">Lent</a>
+  <a href="{{ url_for('debts.index', status=filters.status, type='borrowed') }}" class="pill-tab {% if filters.type == 'borrowed' %}active{% endif %}">Borrowed</a>
+</div>
+
+<!-- Records List -->
+{% if data['items'] %}
+  <div class="debt-list">
+    {% for item in data['items'] %}
+      <div class="card debt-card {% if item.is_overdue %}status-border-over{% elif item.is_due_today %}status-border-warn{% endif %}">
+        <div class="debt-top">
+          <div class="debt-id">
+            <span class="pill {% if item.debt_type == 'lent' %}pill-accent{% else %}pill-warn{% endif %}">
+              {% if item.debt_type == 'lent' %}Lent{% else %}Borrowed{% endif %}
+            </span>
+            <h3 class="debt-person">{{ item.person_name }}</h3>
+            {% if item.status == 'settled' %}
+              <span class="pill pill-subtle">Settled</span>
+            {% elif item.is_overdue %}
+              <span class="pill pill-danger">{{ icon('alert', 'icon-xxs') }} Overdue</span>
+            {% elif item.is_due_today %}
+              <span class="pill pill-warn">Due today</span>
+            {% elif item.status == 'partial' %}
+              <span class="pill pill-subtle">Partial</span>
+            {% endif %}
+          </div>
+          <div class="debt-amounts">
+            <div class="debt-rem num">
+              {% if item.remaining_paise > 0 %}
+                <strong>{{ item.remaining_paise | inr }}</strong> <span class="cell-muted">left of {{ item.amount_paise | inr }}</span>
+              {% else %}
+                <span class="cell-muted">Paid {{ item.amount_paise | inr }}</span>
+              {% endif %}
+            </div>
+            <form method="post" action="{{ url_for('debts.remove', debt_id=item.id) }}" class="inline-form" data-confirm="Delete record for {{ item.person_name }} and all repayments?">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="icon-btn icon-btn-danger" title="Delete entry">
+                {{ icon('trash', 'icon-xs') }}
+              </button>
+            </form>
+          </div>
+        </div>
+
+        <div class="mini-progress">
+          <div class="mini-progress-fill status-ok" style="width: {{ item.pct_repaid }}%"></div>
+        </div>
+
+        <div class="debt-meta">
+          <span>{{ item.account_name }}</span>
+          <span class="dot">·</span>
+          <span>Started {{ item.debt_date | friendly_date }}</span>
+          {% if item.due_date %}
+            <span class="dot">·</span>
+            <span class="{% if item.is_overdue %}text-danger{% elif item.is_due_today %}text-warn{% endif %}">Due {{ item.due_date | friendly_date }}</span>
+          {% endif %}
+          {% if item.note %}
+            <span class="dot">·</span>
+            <span>{{ item.note }}</span>
+          {% endif %}
+        </div>
+
+        <!-- Partial Repayment Form -->
+        {% if item.status != 'settled' %}
+          <form method="post" action="{{ url_for('debts.repay', debt_id=item.id) }}" class="repay-row">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="text" name="amount" class="input input-sm num" inputmode="decimal" placeholder="Repay amount (max {{ item.remaining_paise | paise_input }})" required>
+            <select name="account_id" class="input input-sm" required>
+              {% for acc in accounts %}
+                <option value="{{ acc.id }}" {% if acc.id == item.account_id %}selected{% endif %}>{{ acc.name }}</option>
+              {% endfor %}
+            </select>
+            <input type="date" name="repayment_date" class="input input-sm" value="{{ default_date }}" required>
+            <input type="text" name="note" class="input input-sm" maxlength="300" placeholder="Note (optional)">
+            <button type="submit" class="btn btn-primary btn-sm">Record Repayment</button>
+          </form>
+        {% endif %}
+
+        <!-- Repayment History -->
+        {% if item.repayments %}
+          <div class="repayment-history">
+            <span class="section-mini-title">Repayments ({{ item.repayments | length }})</span>
+            {% for r in item.repayments %}
+              <div class="repay-hist-item">
+                <span class="cell-muted">{{ r.repayment_date | friendly_date }}</span>
+                <span>{{ r.account_name }}{% if r.note %} · {{ r.note }}{% endif %}</span>
+                <strong class="num text-accent">{{ r.amount_paise | inr }}</strong>
+                <form method="post" action="{{ url_for('debts.remove_repayment', repayment_id=r.id) }}" class="inline-form" data-confirm="Remove this repayment?">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <button type="submit" class="chip-remove" title="Remove repayment">&times;</button>
+                </form>
+              </div>
+            {% endfor %}
+          </div>
+        {% endif %}
+      </div>
+    {% endfor %}
+  </div>
+{% else %}
+  <div class="card empty-state">
+    <div class="empty-glyphs">{{ icon('debts', 'icon-lg') }}</div>
+    <p>No lent or borrowed records here.</p>
+    <p class="empty-sub">Track shared bills or personal loans above — balances update automatically without inflating spending.</p>
+  </div>
+{% endif %}
+{% endblock %}
